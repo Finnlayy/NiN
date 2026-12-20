@@ -1,5 +1,6 @@
 import { NeuralCoreAdapter, WrappedPrompt, NeuralCoreResponse } from '../src/types';
 import { resolveBearerToken } from './connect';
+import { boundedConversationHistory, ContextGuard } from './contextGuard';
 
 export interface OneProviderConfig {
   baseUrl: string;
@@ -147,40 +148,34 @@ export class OneProviderCoreAdapter implements NeuralCoreAdapter {
     }
 
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
-
       if (this.protocol === 'anthropic-messages') {
         // Format for Anthropic Messages API /v1/messages
         const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
 
-        // Parse conversation history
-        let isHistoryParsed = false;
-        try {
-          const parsed = JSON.parse(prompt.userPrompt);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            for (const item of parsed) {
-              if (item && typeof item === 'object' && item.role && item.content) {
-                // Anthropic messages API only accepts 'user' and 'assistant' roles in messages
-                messages.push({
-                  role: item.role === 'user' ? 'user' : 'assistant',
-                  content: String(item.content)
-                });
-              }
+        // Send only the last few turns; the full browser transcript is not model context.
+        const history = boundedConversationHistory(prompt.userPrompt);
+        if (history) {
+          for (const item of history) {
+            if (item.role !== 'system') {
+              messages.push({ role: item.role, content: item.content });
             }
-            isHistoryParsed = true;
           }
-        } catch {
-          // Single turn
         }
-
-        if (!isHistoryParsed) {
+        if (messages.length === 0) {
           messages.push({
             role: 'user',
             content: prompt.userPrompt,
           });
         }
 
+        new ContextGuard().checkAndRecord(
+          messages,
+          [],
+          JSON.stringify(prompt.systemPrompt || 'You are The Judge & The Swarm neural orchestrator.').length,
+        );
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
         const endpoint = `${this.baseUrl}/v1/messages`;
         const res = await fetch(endpoint, {
           method: 'POST',
@@ -227,6 +222,10 @@ export class OneProviderCoreAdapter implements NeuralCoreAdapter {
         }
         messages.push({ role: 'user', content: prompt.userPrompt });
 
+        new ContextGuard().checkAndRecord(messages);
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
         const endpoint = `${this.baseUrl}/v1/chat/completions`;
         const res = await fetch(endpoint, {
           method: 'POST',
