@@ -17,6 +17,9 @@ import {
 
 export type AIProviderId = 'gemini' | 'lm_studio' | 'oneprovider';
 
+const MAX_CONTEXT_MESSAGES = 8;
+const MAX_VISIBLE_MESSAGES = 100;
+
 export interface ProviderInfo {
   id: AIProviderId;
   name: string;
@@ -38,7 +41,6 @@ type Message = {
 };
 
 export default function NeuralKonsole() {
-  const [interactionId, setInteractionId] = useState<string | undefined>();
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'welcome',
@@ -217,13 +219,16 @@ export default function NeuralKonsole() {
       content: input.trim()
     };
     
-    const newMessages = [...messages, userMsg];
+    const newMessages = [...messages, userMsg].slice(-MAX_VISIBLE_MESSAGES);
     setMessages(newMessages);
     setInput('');
     setIsLoading(true);
 
     try {
-      const historyPayload = newMessages.filter(m => m.id !== 'welcome').map(m => ({ role: m.role, content: m.content }));
+      const historyPayload = newMessages
+        .filter(m => m.id !== 'welcome')
+        .slice(-MAX_CONTEXT_MESSAGES)
+        .map(m => ({ role: m.role, content: m.content }));
       
       const res = await fetch('/api/task', {
         method: 'POST',
@@ -231,20 +236,15 @@ export default function NeuralKonsole() {
         body: JSON.stringify({
           taskDescription: JSON.stringify(historyPayload),
           isComplexWorkflow: true,
-          algorithmTag: 'operator_override',
-          previousInteractionId: interactionId
+          algorithmTag: 'operator_override'
         })
       });
       
       const data = await res.json();
       
-      if (data.metadata?.interactionId) {
-        setInteractionId(data.metadata.interactionId);
-      }
-      
       setMessages(prev => [...prev, {
         id: Math.random().toString(36).substring(2),
-        role: 'system',
+        role: 'system' as const,
         content: data.output || data.error || JSON.stringify(data),
         metadata: { 
           latency: data.latencyMs, 
@@ -253,13 +253,13 @@ export default function NeuralKonsole() {
           model: data.metadata?.model,
           interactionId: data.metadata?.interactionId
         }
-      }]);
+      }].slice(-MAX_VISIBLE_MESSAGES));
     } catch (err: any) {
       setMessages(prev => [...prev, {
         id: Math.random().toString(36).substring(2),
-        role: 'system',
+        role: 'system' as const,
         content: `Error connecting to core: ${err.message}`
-      }]);
+      }].slice(-MAX_VISIBLE_MESSAGES));
     } finally {
       setIsLoading(false);
     }

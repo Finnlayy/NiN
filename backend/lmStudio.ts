@@ -1,4 +1,5 @@
 import { NeuralCoreAdapter, WrappedPrompt, NeuralCoreResponse } from '../src/types';
+import { boundedConversationHistory, ContextGuard } from './contextGuard';
 
 export interface LMStudioConfig {
   baseUrl: string;
@@ -88,31 +89,21 @@ export class LMStudioCoreAdapter implements NeuralCoreAdapter {
         });
       }
 
-      // Check if userPrompt is serialized conversation history
-      let isHistoryParsed = false;
-      try {
-        const parsed = JSON.parse(prompt.userPrompt);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          for (const item of parsed) {
-            if (item && typeof item === 'object' && item.role && item.content) {
-              messages.push({
-                role: item.role === 'system' ? 'system' : item.role === 'user' ? 'user' : 'assistant',
-                content: String(item.content)
-              });
-            }
-          }
-          isHistoryParsed = true;
+      // Keep a rolling snapshot, not the entire append-only conversation history.
+      const history = boundedConversationHistory(prompt.userPrompt);
+      if (history) {
+        for (const item of history) {
+          messages.push({ role: item.role, content: item.content });
         }
-      } catch {
-        // Not JSON
-      }
-
-      if (!isHistoryParsed) {
+      } else {
         messages.push({
           role: 'user',
           content: prompt.userPrompt
         });
       }
+
+      // Reject oversized serialized histories before they reach the provider.
+      new ContextGuard().checkAndRecord(messages);
 
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), this.timeoutMs);

@@ -13,7 +13,9 @@
     "start": "NODE_ENV=production node dist-server/server.cjs",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test:horizon": "tsx --test tests/ts/*.test.ts"
+    "test:horizon": "tsx --test tests/ts/*.test.ts",
+    "test:context": "tsx --test tests/ts/contextGuard.test.ts",
+    "audit:context": "node scripts/audit-context.mjs"
   },
   "keywords": [
     "orchestrator",

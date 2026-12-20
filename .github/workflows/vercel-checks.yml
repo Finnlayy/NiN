@@ -29,6 +29,12 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      - name: Context leak audit
+        run: npm run audit:context
+
+      - name: Context guard tests
+        run: npm run test:context
+
   build:
     name: Vercel build (vite build)
     runs-on: ubuntu-latest
