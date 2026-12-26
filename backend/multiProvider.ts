@@ -48,7 +48,7 @@ export interface AIProviderInfo {
 }
 
 export class MultiProviderNeuralCore implements NeuralCoreAdapter {
-  private activeProviderId: AIProviderId = loadPersistedSelection() ?? 'lm_studio';
+  private activeProviderId: AIProviderId = loadPersistedSelection() ?? 'gemini';
   private geminiAdapter: GeminiCoreAdapter;
   private lmStudioAdapter: LMStudioCoreAdapter;
   private oneProviderAdapter: OneProviderCoreAdapter;
