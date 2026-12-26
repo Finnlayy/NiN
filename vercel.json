@@ -40,6 +40,9 @@
     { "source": "/api/kernel/:path*", "destination": "/api/handler" },
     { "source": "/api/telemetry/:path*", "destination": "/api/handler" },
     { "source": "/api/omega/:path*", "destination": "/api/handler" },
+    { "source": "/api/worker/gravity", "destination": "/api/handler" },
+    { "source": "/api/gravity/:path*", "destination": "/api/handler" },
+    { "source": "/api/market/:path*", "destination": "/api/handler" },
     { "source": "/api/task", "destination": "/api/handler" }
   ]
 }

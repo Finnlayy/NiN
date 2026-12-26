@@ -7,6 +7,8 @@ import {
   ContinuousLearningEngine,
   FileLearningStoreProvider,
   createLearningController,
+  openQdrantKnowledgeIndex,
+  qdrantLimbState,
 } from '../src/index';
 import { HttpRequest, HttpResponse } from '../src/types';
 import { KrakenOrderExecutor } from './kraken';
@@ -20,6 +22,10 @@ import { kernelEngine } from './kernel';
 import { engineTelemetryHub } from './telemetryEngine';
 import { botRegistry } from './bots';
 import { handlePricesRequest } from './prices';
+import { handleCandlesApi } from './candles';
+import { handlePolymarketApi } from './polymarket';
+import { handleIntelApi } from './intelAdapter';
+import { handleGravityApi } from './gravityWorker';
 import { fetchGitHubUser, rememberOidcHeader } from './connect';
 import { getExchangeClock } from './exchangeClock';
 import { getMarketHistory, getMarketHistoryRange } from './marketHistory';
@@ -70,12 +76,14 @@ function toMiddlewareResponse(res: ServerResponse): HttpResponse {
 }
 
 type LearningHandler = ReturnType<typeof createLearningController>;
+type KnowledgeIndex = Awaited<ReturnType<typeof openQdrantKnowledgeIndex>>;
 
 interface ApiRuntime {
   learningProvider: FileLearningStoreProvider;
   learningStore: Awaited<ReturnType<FileLearningStoreProvider['load']>>;
   learningHandler: LearningHandler;
   handler: ReturnType<typeof createNeuralCoreMiddleware>;
+  knowledgeIndex: KnowledgeIndex;
 }
 
 let runtimePromise: Promise<ApiRuntime> | null = null;
@@ -87,9 +95,10 @@ async function initRuntime(): Promise<ApiRuntime> {
   // /var/task is read-only on Vercel. The learning store has to live in /tmp.
   const writableRoot = process.env.VERCEL ? '/tmp' : root;
   const learningPath = join(writableRoot, 'data', 'learning', 'store.json');
-  const learningProvider = new FileLearningStoreProvider(learningPath);
+  const knowledgeIndex = await openQdrantKnowledgeIndex();
+  const learningProvider = new FileLearningStoreProvider(learningPath, knowledgeIndex);
   const learningStore = await learningProvider.load();
-  const learningEngine = new ContinuousLearningEngine({ store: learningStore });
+  const learningEngine = new ContinuousLearningEngine({ store: learningStore, knowledgeIndex });
   if (learningStore.listSchedules().length === 0) {
     learningEngine.installDefaultSchedules();
     await learningProvider.persist(learningStore);
@@ -106,10 +115,10 @@ async function initRuntime(): Promise<ApiRuntime> {
     defaultPolitenessTier: 'neutral',
     telemetry,
     coreAdapter: multiProviderCore,
-    learning: { store: learningStore },
+    learning: { store: learningStore, knowledgeIndex },
   });
 
-  return { learningProvider, learningStore, learningHandler, handler };
+  return { learningProvider, learningStore, learningHandler, handler, knowledgeIndex };
 }
 
 export function ensureRuntime(): Promise<ApiRuntime> {
@@ -150,7 +159,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
     return true;
   }
 
-  const { learningProvider, learningStore, learningHandler, handler } = runtime;
+  const { learningProvider, learningStore, learningHandler, handler, knowledgeIndex } = runtime;
 
   try {
     if (method === 'OPTIONS') {
@@ -234,7 +243,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           MIN_VAULT_RESERVE_RATIO: 0.10,
           VIA_NEGATIVA_QUANTILE: 0.999,
           AC_GRAVITY_HARMONIC_ORDER: 4,
-          QDRANT_COLLECTION: "omega_market_memory",
+          QDRANT_COLLECTION: knowledgeIndex.status().collection,
         },
         the_judge_m8: {
           axioms_count: 6,
@@ -251,7 +260,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         limbs: {
           microstructure: { state: "ONLINE", obi: 0.41, footprint_delta: "+14.2 BTC" },
           ac_gravity: { state: "RESONATING", frequency_hz: 60.0, apparent_power_kva: 12.4 },
-          qdrant_memory: { state: "SYNCED", mode: "local_memory_fallback", vectors_stored: 1420 },
+          qdrant_memory: (() => { const s = knowledgeIndex.status(); return { state: qdrantLimbState(s.mode), mode: s.mode, vectors_stored: s.vectorsStored, collection: s.collection }; })(),
           regime_model: { state: "LOADED", model_file: "Architect/models/weights/omega_regime_16d.onnx", dimensions: 16 }
         },
         timestamp: new Date().toISOString()
@@ -484,6 +493,22 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       } catch (error) {
         sendJson(res, 500, { error: String(error) });
       }
+      return true;
+    }
+
+    if (await handleCandlesApi(req, res)) {
+      return true;
+    }
+
+    if (await handlePolymarketApi(req, res)) {
+      return true;
+    }
+
+    if (await handleIntelApi(req, res)) {
+      return true;
+    }
+
+    if (await handleGravityApi(req, res, krakenExecutor)) {
       return true;
     }
 

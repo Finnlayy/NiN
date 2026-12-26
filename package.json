@@ -27,7 +27,9 @@
   "license": "MIT",
   "dependencies": {
     "@google/genai": "^2.21.0",
+    "@qdrant/js-client-rest": "^1.19.0",
     "@upstash/redis": "^1.39.0",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/connect": "^2.3.2",
     "@xyflow/react": "^12.11.6",
     "ai": "^7.0.112",
