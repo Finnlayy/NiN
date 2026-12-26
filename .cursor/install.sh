@@ -25,10 +25,13 @@ if [ ! -x .venv/bin/python ]; then
   python3 -m venv .venv
 fi
 .venv/bin/pip install --upgrade pip
-# Runtime is stdlib-only; these are dev/test tools:
+# The "neu" orchestrator core is stdlib-only, but the Architect math/ML limbs
+# (ac_gravity_engine, hdbscan_engine, microstructure_engine, gravity_learner)
+# use numpy. These are dev/test tools + the numeric runtime dependency:
 #   - editable install exposes the "neu" console script + ruff/mypy (pyproject [dev])
 #   - pytest + pyyaml run the orchestrator suite and the eval harness
-.venv/bin/pip install -e ".[dev]" pytest pyyaml
+#   - numpy backs the Architect gravity/clustering limbs
+.venv/bin/pip install -e ".[dev]" pytest pyyaml numpy
 
 echo "==> Ensuring kraken-cli is installed (market data + paper trading only)"
 # The web app's backend/kraken.ts shells out to the native `kraken` binary for
