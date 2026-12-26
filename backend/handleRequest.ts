@@ -22,6 +22,10 @@ import { kernelEngine } from './kernel';
 import { engineTelemetryHub } from './telemetryEngine';
 import { botRegistry } from './bots';
 import { handlePricesRequest } from './prices';
+import { handleCandlesApi } from './candles';
+import { handlePolymarketApi } from './polymarket';
+import { handleIntelApi } from './intelAdapter';
+import { handleGravityApi } from './gravityWorker';
 import { fetchGitHubUser, rememberOidcHeader } from './connect';
 import { getExchangeClock } from './exchangeClock';
 import { getMarketHistory, getMarketHistoryRange } from './marketHistory';
@@ -489,6 +493,22 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       } catch (error) {
         sendJson(res, 500, { error: String(error) });
       }
+      return true;
+    }
+
+    if (await handleCandlesApi(req, res)) {
+      return true;
+    }
+
+    if (await handlePolymarketApi(req, res)) {
+      return true;
+    }
+
+    if (await handleIntelApi(req, res)) {
+      return true;
+    }
+
+    if (await handleGravityApi(req, res, krakenExecutor)) {
       return true;
     }
 
